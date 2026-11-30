@@ -5,6 +5,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
@@ -21,21 +23,30 @@ public class AnimalPart {
   @Column(name = "weight")
   private double weight;
 
-  @Column(name = "animal_registration_number")
-  private String animalRegistrationNumber;
+  @ManyToOne
+  @JoinColumn(name = "animal_registration_number")
+  private Animal animal;
 
-  @Column(name = "tray_id")
-  private Long trayId;
+  @ManyToOne
+  @JoinColumn(name = "tray_id")
+  private Tray tray;
 
   public AnimalPart() {
   }
 
-  public AnimalPart(Long id, String partType, double weight, String animalRegistrationNumber, Long trayId) {
+  public AnimalPart(String partType, double weight, Animal animal, Tray tray) {
+    this.partType = partType;
+    this.weight = weight;
+    this.animal = animal;
+    this.tray = tray;
+  }
+
+  public AnimalPart(Long id, String partType, double weight, Animal animal, Tray tray) {
     this.id = id;
     this.partType = partType;
     this.weight = weight;
-    this.animalRegistrationNumber = animalRegistrationNumber;
-    this.trayId = trayId;
+    this.animal = animal;
+    this.tray = tray;
   }
 
   public Long getId() {
@@ -62,19 +73,27 @@ public class AnimalPart {
     this.weight = weight;
   }
 
-  public String getAnimalRegistrationNumber() {
-    return animalRegistrationNumber;
+  public Animal getAnimal() {
+    return animal;
   }
 
-  public void setAnimalRegistrationNumber(String animalRegistrationNumber) {
-    this.animalRegistrationNumber = animalRegistrationNumber;
+  public void setAnimal(Animal animal) {
+    this.animal = animal;
+  }
+
+  public String getAnimalRegistrationNumber() {
+    return animal != null ? animal.getRegistrationNumber() : null;
+  }
+
+  public Tray getTray() {
+    return tray;
+  }
+
+  public void setTray(Tray tray) {
+    this.tray = tray;
   }
 
   public Long getTrayId() {
-    return trayId;
-  }
-
-  public void setTrayId(Long trayId) {
-    this.trayId = trayId;
+    return tray != null ? tray.getId() : null;
   }
 }
