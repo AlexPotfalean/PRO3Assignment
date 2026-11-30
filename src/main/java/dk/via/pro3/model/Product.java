@@ -1,11 +1,9 @@
 package dk.via.pro3.model;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "products")
@@ -18,39 +16,19 @@ public class Product {
   @Column(name = "product_type")
   private String productType;
 
+  /** References back to the trays the parts came from. */
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(name = "product_trays", joinColumns = @JoinColumn(name = "product_id"))
   @Column(name = "tray_id")
-  private Long trayId;
+  private Set<Long> trayIds = new HashSet<>();
 
   public Product() {
   }
 
-  public Product(Long id, String productType, Long trayId) {
-    this.id = id;
-    this.productType = productType;
-    this.trayId = trayId;
-  }
-
-  public Long getId() {
-    return id;
-  }
-
-  public void setId(Long id) {
-    this.id = id;
-  }
-
-  public String getProductType() {
-    return productType;
-  }
-
-  public void setProductType(String productType) {
-    this.productType = productType;
-  }
-
-  public Long getTrayId() {
-    return trayId;
-  }
-
-  public void setTrayId(Long trayId) {
-    this.trayId = trayId;
-  }
+  public Long getId() { return id; }
+  public void setId(Long id) { this.id = id; }
+  public String getProductType() { return productType; }
+  public void setProductType(String productType) { this.productType = productType; }
+  public Set<Long> getTrayIds() { return trayIds; }
+  public void setTrayIds(Set<Long> trayIds) { this.trayIds = trayIds; }
 }

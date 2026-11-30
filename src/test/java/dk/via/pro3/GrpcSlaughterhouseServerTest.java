@@ -1,131 +1,96 @@
 package dk.via.pro3;
 
-import dk.via.pro3.model.Animal;
-import dk.via.pro3.model.AnimalPart;
-import dk.via.pro3.model.Product;
-import dk.via.pro3.model.Tray;
+import dk.via.pro3.messaging.Events;
 import dk.via.pro3.pro3assignment.grpc.AnimalListResponse;
 import dk.via.pro3.pro3assignment.grpc.AnimalRequest;
 import dk.via.pro3.pro3assignment.grpc.ProductListResponse;
 import dk.via.pro3.pro3assignment.grpc.ProductRequest;
-import dk.via.pro3.repository.AnimalPartRepository;
-import dk.via.pro3.repository.AnimalRepository;
-import dk.via.pro3.repository.ProductRepository;
-import dk.via.pro3.repository.TrayRepository;
+import dk.via.pro3.repository.PartRecordRepository;
+import dk.via.pro3.repository.ProductRecordRepository;
 import dk.via.pro3.service.GrpcSlaughterhouseServer;
+import dk.via.pro3.service.RecallService;
 import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
+@ActiveProfiles("recall")
 class GrpcSlaughterhouseServerTest {
 
-  @Autowired
-  private GrpcSlaughterhouseServer grpcServer;
-
-  @Autowired
-  private AnimalRepository animalRepository;
-
-  @Autowired
-  private TrayRepository trayRepository;
-
-  @Autowired
-  private AnimalPartRepository animalPartRepository;
-
-  @Autowired
-  private ProductRepository productRepository;
-
-  private Long productId;
+  @Autowired private GrpcSlaughterhouseServer grpcServer;
+  @Autowired private RecallService recallService;
+  @Autowired private PartRecordRepository partRepository;
+  @Autowired private ProductRecordRepository productRepository;
 
   @BeforeEach
   void setUp() {
     productRepository.deleteAll();
-    animalPartRepository.deleteAll();
-    trayRepository.deleteAll();
-    animalRepository.deleteAll();
+    partRepository.deleteAll();
+    // tray 1 holds parts of A-101 and A-102, tray 2 holds a part of A-103
+    recallService.recordPart(new Events.PartRegistered(1, "A-101", "LEG", 20, 1));
+    recallService.recordPart(new Events.PartRegistered(2, "A-102", "LEG", 20, 1));
+    recallService.recordPart(new Events.PartRegistered(3, "A-103", "LOIN", 10, 2));
+    recallService.recordProduct(new Events.ProductCreated(10, "PACK", List.of(1L)));
+    recallService.recordProduct(new Events.ProductCreated(11, "HALF_ANIMAL", List.of(1L, 2L)));
+  }
 
-    // Station 1: Register and weigh animals
-    Animal a1 = animalRepository.save(new Animal("A-101", 320.5));
-    Animal a2 = animalRepository.save(new Animal("A-102", 295.0));
-
-    // Station 2: Create capacity-managed tray and register parts referencing animal + tray
-    Tray tray = trayRepository.save(new Tray(null, "LEG", 500.0));
-    animalPartRepository.save(new AnimalPart(null, "LEG", 85.0, a1.getRegistrationNumber(), tray.getId()));
-    animalPartRepository.save(new AnimalPart(null, "LEG", 90.0, a2.getRegistrationNumber(), tray.getId()));
-
-    // Station 3: Pack product referencing tray
-    Product product = productRepository.save(new Product(null, "SUPERMARKET_PACK", tray.getId()));
-    this.productId = product.getId();
+  private <T> T call(Consumer<StreamObserver<T>> rpc) {
+    AtomicReference<T> result = new AtomicReference<>();
+    rpc.accept(new StreamObserver<>() {
+      @Override public void onNext(T value) { result.set(value); }
+      @Override public void onError(Throwable t) { throw new AssertionError(t); }
+      @Override public void onCompleted() { }
+    });
+    return result.get();
   }
 
   @Test
-  void testGetAnimalsForProduct() {
-    ProductRequest request = ProductRequest.newBuilder()
-        .setProductId(productId)
-        .build();
+  void animalsForProduct() {
+    AnimalListResponse pack = call(o -> grpcServer.getAnimalsForProduct(
+        ProductRequest.newBuilder().setProductId(10).build(), o));
+    assertEquals(Set.of("A-101", "A-102"), Set.copyOf(pack.getRegistrationNumbersList()));
 
-    AtomicReference<AnimalListResponse> responseRef = new AtomicReference<>();
-    List<Throwable> errors = new ArrayList<>();
-
-    grpcServer.getAnimalsForProduct(request, new StreamObserver<>() {
-      @Override
-      public void onNext(AnimalListResponse value) {
-        responseRef.set(value);
-      }
-
-      @Override
-      public void onError(Throwable t) {
-        errors.add(t);
-      }
-
-      @Override
-      public void onCompleted() {
-      }
-    });
-
-    assertTrue(errors.isEmpty(), "Expected no gRPC errors");
-    AnimalListResponse response = responseRef.get();
-    assertEquals(2, response.getRegistrationNumbersCount());
-    assertTrue(response.getRegistrationNumbersList().containsAll(List.of("A-101", "A-102")));
+    AnimalListResponse half = call(o -> grpcServer.getAnimalsForProduct(
+        ProductRequest.newBuilder().setProductId(11).build(), o));
+    assertEquals(Set.of("A-101", "A-102", "A-103"), Set.copyOf(half.getRegistrationNumbersList()));
   }
 
   @Test
-  void testGetProductsForAnimal() {
-    AnimalRequest request = AnimalRequest.newBuilder()
-        .setRegistrationNumber("A-101")
-        .build();
+  void productsForAnimal() {
+    ProductListResponse a101 = call(o -> grpcServer.getProductsForAnimal(
+        AnimalRequest.newBuilder().setRegistrationNumber("A-101").build(), o));
+    assertEquals(Set.of(10L, 11L), Set.copyOf(a101.getProductIdsList()));
 
-    AtomicReference<ProductListResponse> responseRef = new AtomicReference<>();
-    List<Throwable> errors = new ArrayList<>();
+    ProductListResponse a103 = call(o -> grpcServer.getProductsForAnimal(
+        AnimalRequest.newBuilder().setRegistrationNumber("A-103").build(), o));
+    assertEquals(List.of(11L), a103.getProductIdsList());
+  }
 
-    grpcServer.getProductsForAnimal(request, new StreamObserver<>() {
-      @Override
-      public void onNext(ProductListResponse value) {
-        responseRef.set(value);
-      }
+  @Test
+  void unknownIdsGiveEmptyAnswers() {
+    AnimalListResponse none = call(o -> grpcServer.getAnimalsForProduct(
+        ProductRequest.newBuilder().setProductId(999).build(), o));
+    assertTrue(none.getRegistrationNumbersList().isEmpty());
 
-      @Override
-      public void onError(Throwable t) {
-        errors.add(t);
-      }
+    ProductListResponse noProducts = call(o -> grpcServer.getProductsForAnimal(
+        AnimalRequest.newBuilder().setRegistrationNumber("NOPE").build(), o));
+    assertTrue(noProducts.getProductIdsList().isEmpty());
+  }
 
-      @Override
-      public void onCompleted() {
-      }
-    });
-
-    assertTrue(errors.isEmpty(), "Expected no gRPC errors");
-    ProductListResponse response = responseRef.get();
-    assertEquals(1, response.getProductIdsCount());
-    assertEquals(productId, response.getProductIds(0));
+  @Test
+  void redeliveredEventsDoNotDuplicate() {
+    recallService.recordPart(new Events.PartRegistered(1, "A-101", "LEG", 20, 1));
+    assertEquals(3, partRepository.count());
   }
 }

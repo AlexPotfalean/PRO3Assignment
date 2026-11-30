@@ -6,6 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface AnimalPartRepository extends JpaRepository<AnimalPart, Long> {
-  List<AnimalPart> findByTrayId(Long trayId);
-  List<AnimalPart> findByAnimalRegistrationNumber(String animalRegistrationNumber);
+  List<AnimalPart> findByTray_Id(Long trayId);
+  List<AnimalPart> findByAnimal_RegistrationNumber(String animalRegistrationNumber);
 }
